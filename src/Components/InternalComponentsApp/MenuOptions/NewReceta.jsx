@@ -14,12 +14,11 @@ import {
     ToggleButton,
     ToggleButtonGroup,
     Typography,
-    ButtonGroup
 } from "@mui/material";
 import CachedIcon from '@mui/icons-material/Cached';
 import CreateIcon from '@mui/icons-material/Create';
-import RemoveRedEyeIcon from '@mui/icons-material/RemoveRedEye';
-import DeleteIcon from '@mui/icons-material/Delete';
+import AccionesFila from './AccionesFila';
+import { estiloTabla, formatearFecha, textosTabla, vistaInicial } from './tablas';
 import SearchIcon from '@mui/icons-material/Search';
 import ViewModuleIcon from '@mui/icons-material/ViewModule';
 import TableRowsIcon from '@mui/icons-material/TableRows';
@@ -44,7 +43,7 @@ const NewReceta = () => {
     const [newRecipe, setNewRecipe] = useState(false);
     const [updateRender, setUpdateRender] = useState(false);
     const [searchText, setSearchText] = useState('');
-    const [viewMode, setViewMode] = useState('table');
+    const [viewMode, setViewMode] = useState(vistaInicial);
 
 
     const handCloseNewRecipe = () => {
@@ -80,25 +79,25 @@ const NewReceta = () => {
     }
 
     const columns = [
-        { field: 'id', headerName: 'ID', width: 90 },
-        { field: '_nombre', headerName: 'Nombre', flex: 1 },
-        { field: '_fecha_registro', headerName: 'Fecha', width: 180 },
-
+        { field: '_nombre', headerName: 'Nombre', flex: 1, minWidth: 180 },
+        {
+            field: '_fecha_registro',
+            headerName: 'Guardada',
+            width: 200,
+            valueFormatter: (value) => formatearFecha(value),
+        },
         {
             field: 'acciones',
             headerName: 'Acciones',
-            width: 220,
+            width: 110,
             sortable: false,
             filterable: false,
             renderCell: (params) => (
-                <ButtonGroup>
-                    <Button variant="outlined" size="small" sx={{ background: '#2b96b6ff', color: 'white' }} onClick={() => handleOpenModal(params.row)} startIcon={<RemoveRedEyeIcon sx={{ color: 'white' }} />}>
-                        Ver
-                    </Button>
-                    <Button variant="contained" size="small" sx={{ background: '#b6342bff' }} onClick={() => handleOpenDeleteModal(params.row.id)} startIcon={<DeleteIcon />}>
-                        Borrar
-                    </Button>
-                </ButtonGroup>
+                <AccionesFila
+                    que="receta"
+                    onVer={() => handleOpenModal(params.row)}
+                    onBorrar={() => handleOpenDeleteModal(params.row.id)}
+                />
             ),
         },
     ];
@@ -155,7 +154,7 @@ const NewReceta = () => {
         const query = searchText.trim().toLocaleLowerCase();
         if (!query) return rowsBD;
         return rowsBD.filter((row) =>
-            [row._nombre, row._fecha_registro]
+            [row._nombre, row._fecha_registro, row._fecha_registro && formatearFecha(row._fecha_registro)]
                 .filter(Boolean)
                 .some((value) => String(value).toLocaleLowerCase().includes(query))
         );
@@ -304,15 +303,7 @@ const NewReceta = () => {
                         {viewMode === 'table' ? (
                             <Box sx={{ flex: 1, minHeight: 300, width: '100%' }}>
                                 <DataGrid
-                                    sx={{
-                                        border: 0,
-                                        "& .MuiDataGrid-columnHeaderTitle": {
-                                            fontWeight: 700,
-                                        },
-                                        '& .MuiDataGrid-columnHeaders': {
-                                            bgcolor: 'action.hover',
-                                        },
-                                    }}
+                                    sx={estiloTabla}
                                     rows={filteredRows}
                                     columns={columns}
                                     pagination
@@ -320,7 +311,7 @@ const NewReceta = () => {
                                     onPaginationModelChange={setPaginationModel}
                                     pageSizeOptions={[10, 20, 30, 50, 100]}
                                     disableRowSelectionOnClick
-                                    localeText={{ noRowsLabel: 'No hay recetas para mostrar' }}
+                                    localeText={textosTabla('No hay recetas para mostrar')}
                                 />
                             </Box>
                         ) : (
@@ -339,30 +330,15 @@ const NewReceta = () => {
                                                         {receta._nombre}
                                                     </Typography>
                                                     <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                                                        Fecha: {receta._fecha_registro || 'Sin fecha'}
-                                                    </Typography>
-                                                    <Typography variant="caption" color="text.secondary">
-                                                        ID: {receta.id}
+                                                        Guardada: {formatearFecha(receta._fecha_registro)}
                                                     </Typography>
                                                 </CardContent>
-                                                <CardActions sx={{ px: 2, pb: 2, pt: 0 }}>
-                                                    <Button
-                                                        variant="outlined"
-                                                        size="small"
-                                                        onClick={() => handleOpenModal(receta)}
-                                                        startIcon={<RemoveRedEyeIcon />}
-                                                    >
-                                                        Ver
-                                                    </Button>
-                                                    <Button
-                                                        variant="contained"
-                                                        color="error"
-                                                        size="small"
-                                                        onClick={() => handleOpenDeleteModal(receta.id)}
-                                                        startIcon={<DeleteIcon />}
-                                                    >
-                                                        Borrar
-                                                    </Button>
+                                                <CardActions sx={{ px: 2, pb: 1.5, pt: 0, justifyContent: 'flex-end' }}>
+                                                    <AccionesFila
+                                                        que="receta"
+                                                        onVer={() => handleOpenModal(receta)}
+                                                        onBorrar={() => handleOpenDeleteModal(receta.id)}
+                                                    />
                                                 </CardActions>
                                             </Card>
                                         ))}

@@ -3,7 +3,6 @@ import {
     Box,
     Breadcrumbs,
     Button,
-    ButtonGroup,
     Card,
     CardActions,
     CardContent,
@@ -28,8 +27,8 @@ import {
 } from "@mui/material";
 import CachedIcon from '@mui/icons-material/Cached';
 import CreateIcon from '@mui/icons-material/Create';
-import RemoveRedEyeIcon from '@mui/icons-material/RemoveRedEye';
-import DeleteIcon from '@mui/icons-material/Delete';
+import AccionesFila from './AccionesFila';
+import { estiloTabla, formatearFecha, textosTabla, vistaInicial } from './tablas';
 import SearchIcon from '@mui/icons-material/Search';
 import ViewModuleIcon from '@mui/icons-material/ViewModule';
 import TableRowsIcon from '@mui/icons-material/TableRows';
@@ -68,7 +67,7 @@ const NewCollection = () => {
     const [refreshKey, setRefreshKey] = useState(0);
     const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 10 });
     const [searchText, setSearchText] = useState('');
-    const [viewMode, setViewMode] = useState('table');
+    const [viewMode, setViewMode] = useState(vistaInicial);
     const [createDialogOpen, setCreateDialogOpen] = useState(false);
     const [collectionName, setCollectionName] = useState('');
     const [isCreating, setCreating] = useState(false);
@@ -119,36 +118,31 @@ const NewCollection = () => {
     };
 
     const columns = [
-        { field: '_nombre', headerName: 'Nombre', flex: 1 },
-        { field: '_fecha_registro', headerName: 'Fecha', width: 180 },
-        { field: 'Cantidad de Recetas', headerName: 'Cantidad de Recetas', width: 180 },
+        { field: '_nombre', headerName: 'Nombre', flex: 1, minWidth: 180 },
+        {
+            field: 'Cantidad de Recetas',
+            headerName: 'Recetas',
+            type: 'number',
+            width: 110,
+        },
+        {
+            field: '_fecha_registro',
+            headerName: 'Creada',
+            width: 200,
+            valueFormatter: (value) => formatearFecha(value),
+        },
         {
             field: 'acciones',
             headerName: 'Acciones',
-            width: 220,
+            width: 110,
             sortable: false,
             filterable: false,
             renderCell: (params) => (
-                <ButtonGroup>
-                    <Button
-                        variant="outlined"
-                        size="small"
-                        sx={{ color: '#2b96b6', borderColor: '#2b96b6' }}
-                        startIcon={<RemoveRedEyeIcon />}
-                        onClick={() => handleOpenCollection(params.row)}
-                    >
-                        Ver
-                    </Button>
-                    <Button
-                        variant="contained"
-                        size="small"
-                        sx={{ bgcolor: '#b6342b', '&:hover': { bgcolor: '#982a23' } }}
-                        startIcon={<DeleteIcon />}
-                        onClick={() => setCollectionToDelete(params.row)}
-                    >
-                        Borrar
-                    </Button>
-                </ButtonGroup>
+                <AccionesFila
+                    que="colección"
+                    onVer={() => handleOpenCollection(params.row)}
+                    onBorrar={() => setCollectionToDelete(params.row)}
+                />
             ),
         },
     ];
@@ -340,7 +334,12 @@ const NewCollection = () => {
         const query = searchText.trim().toLocaleLowerCase();
         if (!query) return rowsBD;
         return rowsBD.filter((row) =>
-            [row._nombre, row._fecha_registro, row['Cantidad de Recetas']]
+            [
+                row._nombre,
+                row._fecha_registro,
+                row._fecha_registro && formatearFecha(row._fecha_registro),
+                row['Cantidad de Recetas'],
+            ]
                 .filter(Boolean)
                 .some((value) => String(value).toLocaleLowerCase().includes(query))
         );
@@ -488,11 +487,7 @@ const NewCollection = () => {
                     {viewMode === 'table' ? (
                         <Box sx={{ flex: 1, minHeight: 300, width: '100%' }}>
                             <DataGrid
-                                sx={{
-                                    border: 0,
-                                    "& .MuiDataGrid-columnHeaderTitle": { fontWeight: 700 },
-                                    '& .MuiDataGrid-columnHeaders': { bgcolor: 'action.hover' },
-                                }}
+                                sx={estiloTabla}
                                 rows={filteredRows}
                                 columns={columns}
                                 loading={isLoading}
@@ -501,7 +496,7 @@ const NewCollection = () => {
                                 onPaginationModelChange={setPaginationModel}
                                 pageSizeOptions={[10, 20, 30, 50, 100]}
                                 disableRowSelectionOnClick
-                                localeText={{ noRowsLabel: 'No hay colecciones para mostrar' }}
+                                localeText={textosTabla('No hay colecciones para mostrar')}
                             />
                         </Box>
                     ) : (
@@ -524,30 +519,20 @@ const NewCollection = () => {
                                                     {collection._nombre}
                                                 </Typography>
                                                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                                                    Fecha: {collection._fecha_registro || 'Sin fecha'}
+                                                    {Number(collection['Cantidad de Recetas'] ?? 0) === 1
+                                                        ? '1 receta'
+                                                        : `${collection['Cantidad de Recetas'] ?? 0} recetas`}
                                                 </Typography>
-                                                <Typography variant="body2" color="text.secondary">
-                                                    Recetas: {collection['Cantidad de Recetas'] ?? 0}
+                                                <Typography variant="caption" color="text.secondary">
+                                                    Creada: {formatearFecha(collection._fecha_registro)}
                                                 </Typography>
                                             </CardContent>
-                                            <CardActions sx={{ px: 2, pb: 2, pt: 0 }}>
-                                                <Button
-                                                    variant="outlined"
-                                                    size="small"
-                                                    startIcon={<RemoveRedEyeIcon />}
-                                                    onClick={() => handleOpenCollection(collection)}
-                                                >
-                                                    Ver
-                                                </Button>
-                                                <Button
-                                                    variant="text"
-                                                    color="error"
-                                                    size="small"
-                                                    startIcon={<DeleteIcon />}
-                                                    onClick={() => setCollectionToDelete(collection)}
-                                                >
-                                                    Borrar
-                                                </Button>
+                                            <CardActions sx={{ px: 2, pb: 1.5, pt: 0, justifyContent: 'flex-end' }}>
+                                                <AccionesFila
+                                                    que="colección"
+                                                    onVer={() => handleOpenCollection(collection)}
+                                                    onBorrar={() => setCollectionToDelete(collection)}
+                                                />
                                             </CardActions>
                                         </Card>
                                     ))}
