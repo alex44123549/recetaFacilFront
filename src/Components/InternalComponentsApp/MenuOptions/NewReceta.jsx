@@ -1,11 +1,31 @@
-import { Box, Card, CardContent, Button, ButtonGroup, Backdrop } from "@mui/material";
+import {
+    Box,
+    Breadcrumbs,
+    Button,
+    Card,
+    CardActions,
+    CardContent,
+    InputAdornment,
+    Link,
+    Pagination,
+    Paper,
+    Stack,
+    TextField,
+    ToggleButton,
+    ToggleButtonGroup,
+    Typography,
+    ButtonGroup
+} from "@mui/material";
 import CachedIcon from '@mui/icons-material/Cached';
 import CreateIcon from '@mui/icons-material/Create';
 import RemoveRedEyeIcon from '@mui/icons-material/RemoveRedEye';
 import DeleteIcon from '@mui/icons-material/Delete';
-import { DataGrid, useGridApiRef } from '@mui/x-data-grid';
+import SearchIcon from '@mui/icons-material/Search';
+import ViewModuleIcon from '@mui/icons-material/ViewModule';
+import TableRowsIcon from '@mui/icons-material/TableRows';
+import { DataGrid } from '@mui/x-data-grid';
 import { dataContext } from "../../Context/MetricsContext";
-import { useContext, useState, useEffect } from "react";
+import { useContext, useState, useEffect, useMemo } from "react";
 import ViewSingleRecetas from "./SpecificActions/viewSingleRecetas";
 import DeleteReceta from "./SpecificActions/deleteItem";
 import Snackbar from '@mui/material/Snackbar';
@@ -23,6 +43,8 @@ const NewReceta = () => {
     const [Message, setMessage] = useState('');
     const [newRecipe, setNewRecipe] = useState(false);
     const [updateRender, setUpdateRender] = useState(false);
+    const [searchText, setSearchText] = useState('');
+    const [viewMode, setViewMode] = useState('table');
 
 
     const handCloseNewRecipe = () => {
@@ -129,7 +151,34 @@ const NewReceta = () => {
             });
     }, [updateRender]);
 
-    const { openDrawer } = useContext(dataContext);
+    const filteredRows = useMemo(() => {
+        const query = searchText.trim().toLocaleLowerCase();
+        if (!query) return rowsBD;
+        return rowsBD.filter((row) =>
+            [row._nombre, row._fecha_registro]
+                .filter(Boolean)
+                .some((value) => String(value).toLocaleLowerCase().includes(query))
+        );
+    }, [rowsBD, searchText]);
+    const pageCount = Math.ceil(filteredRows.length / paginationModel.pageSize);
+    const currentPage = Math.min(paginationModel.page, Math.max(pageCount - 1, 0));
+    const paginatedRows = filteredRows.slice(
+        currentPage * paginationModel.pageSize,
+        (currentPage + 1) * paginationModel.pageSize
+    );
+
+    useEffect(() => {
+        if (paginationModel.page !== currentPage) {
+            setPaginationModel((previous) => ({ ...previous, page: currentPage }));
+        }
+    }, [currentPage, paginationModel.page]);
+
+    const handleSearchChange = (event) => {
+        setSearchText(event.target.value);
+        setPaginationModel((previous) => ({ ...previous, page: 0 }));
+    };
+
+    const { openDrawer, setOptions } = useContext(dataContext);
 
     return (
         <>
@@ -138,45 +187,206 @@ const NewReceta = () => {
                 sx={{
                     height: "calc(100vh - 64px)",
                     ml: openDrawer ? "270px" : "20px",
-                    pr: "2%",
+                    px: { xs: 2, md: 3 },
+                    pb: 2,
                     transition: "margin .3s ease",
-                    overflow: "hidden",
+                    overflowY: "auto",
                     mt: "64px",
+                    boxSizing: "border-box",
                 }}
             >
-                <br />
-                <Card sx={{ width: "100%", height: "90%" }}>
-                    <CardContent>
-                        <ButtonGroup>
-                            <Button variant="outlined" onClick={handOpenNewRecipe} sx={{ background: '#2bb675ff', color: 'white' }} startIcon={<CreateIcon sx={{ color: 'white' }} />}>
-                                Nueva Receta
-                            </Button>
-                            <Button variant="outlined" sx={{ background: '#000000ff', color: 'white' }} onClick={()=>setUpdateRender(prev_Value=>!prev_Value)}startIcon={<CachedIcon />}>{reloadData ? 'Cargando Recetas' : 'Recargar'}
-                            </Button>
-                        </ButtonGroup>
-
-                        <Box sx={{ height: "calc(100vh - 250px)", width: "100%", mt: 2 }}>
-                            <DataGrid
-                                sx={{
-                                    "& .MuiDataGrid-columnHeaderTitle": {
-                                        fontWeight: 'bold'
-                                    }
+                <Stack spacing={2.5} sx={{ height: '100%' }}>
+                    <Box>
+                        <Breadcrumbs aria-label="migas de pan" sx={{ mb: 1 }}>
+                            <Link
+                                component="button"
+                                underline="hover"
+                                color="inherit"
+                                onClick={() => setOptions('dashboard')}
+                                sx={{ cursor: 'pointer' }}
+                            >
+                                Inicio
+                            </Link>
+                            <Typography color="text.primary">Recetas</Typography>
+                        </Breadcrumbs>
+                        <Stack
+                            direction={{ xs: 'column', sm: 'row' }}
+                            justifyContent="space-between"
+                            alignItems={{ xs: 'stretch', sm: 'center' }}
+                            spacing={2}
+                        >
+                            <Box>
+                                <Typography variant="h4" sx={{ fontWeight: 700, color: '#1d3b2f' }}>
+                                    Mis recetas
+                                </Typography>
+                                <Typography color="text.secondary">
+                                    Explora y administra las recetas que has guardado.
+                                </Typography>
+                            </Box>
+                            <Stack direction="row" spacing={1} flexWrap="wrap">
+                                <Button
+                                    variant="contained"
+                                    onClick={handOpenNewRecipe}
+                                    startIcon={<CreateIcon />}
+                                    sx={{ bgcolor: '#2bb675', '&:hover': { bgcolor: '#229a62' }, textTransform: 'none' }}
+                                >
+                                    Nueva receta
+                                </Button>
+                                <Button
+                                    variant="outlined"
+                                    onClick={() => setUpdateRender((previous) => !previous)}
+                                    startIcon={<CachedIcon />}
+                                    disabled={reloadData}
+                                    sx={{ borderColor: '#2bb675', color: '#1d3b2f', textTransform: 'none' }}
+                                >
+                                    {reloadData ? 'Cargando...' : 'Actualizar'}
+                                </Button>
+                            </Stack>
+                        </Stack>
+                    </Box>
+                    <Paper
+                        elevation={0}
+                        sx={{
+                            p: { xs: 1.5, sm: 2 },
+                            border: '1px solid',
+                            borderColor: 'divider',
+                            borderRadius: 3,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            flex: 1,
+                            minHeight: 360,
+                        }}
+                    >
+                        <Stack
+                            direction={{ xs: 'column', sm: 'row' }}
+                            justifyContent="space-between"
+                            alignItems={{ xs: 'stretch', sm: 'center' }}
+                            spacing={1.5}
+                            sx={{ mb: 2 }}
+                        >
+                            <Box>
+                                <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                                    Listado de recetas
+                                </Typography>
+                                <Typography variant="body2" color="text.secondary">
+                                    {rowsBD.length} {rowsBD.length === 1 ? 'receta' : 'recetas'}
+                                </Typography>
+                            </Box>
+                            <TextField
+                                size="small"
+                                placeholder="Buscar por nombre o fecha"
+                                value={searchText}
+                                onChange={handleSearchChange}
+                                sx={{ width: { xs: '100%', sm: 290 } }}
+                                InputProps={{
+                                    startAdornment: (
+                                        <InputAdornment position="start">
+                                            <SearchIcon fontSize="small" />
+                                        </InputAdornment>
+                                    ),
                                 }}
-
-                                rows={rowsBD}
-                                columns={columns}
-                                pagination
-                                paginationModel={paginationModel}
-                                onPaginationModelChange={setPaginationModel}
-                                pageSizeOptions={[10, 20, 30, 50, 100]}
-                                disableRowSelectionOnClick
                             />
-                        </Box>
-                    </CardContent>
-                </Card>
-                <ViewSingleRecetas row={dataRow} open={viewOpenModal} onClose={handleCloseModal} />
-                <DeleteReceta title='¿Desea eliminar la receta?' value={'0'} route={'/recetaChangeStatus'} open={deleteReceta} id={dataRowDelete} onClose={handleCloseDeleteModal} onSuccess={() => setUpdateRender(valuePrevio => !valuePrevio)} />
-                <NewItem title='Nueva Receta' open={newRecipe} onClose={handCloseNewRecipe} />
+                            <ToggleButtonGroup
+                                value={viewMode}
+                                exclusive
+                                size="small"
+                                aria-label="Modo de visualización"
+                                onChange={(_, mode) => mode && setViewMode(mode)}
+                            >
+                                <ToggleButton value="table" aria-label="Vista de tabla">
+                                    <TableRowsIcon fontSize="small" />
+                                </ToggleButton>
+                                <ToggleButton value="cards" aria-label="Vista de tarjetas">
+                                    <ViewModuleIcon fontSize="small" />
+                                </ToggleButton>
+                            </ToggleButtonGroup>
+                        </Stack>
+                        {viewMode === 'table' ? (
+                            <Box sx={{ flex: 1, minHeight: 300, width: '100%' }}>
+                                <DataGrid
+                                    sx={{
+                                        border: 0,
+                                        "& .MuiDataGrid-columnHeaderTitle": {
+                                            fontWeight: 700,
+                                        },
+                                        '& .MuiDataGrid-columnHeaders': {
+                                            bgcolor: 'action.hover',
+                                        },
+                                    }}
+                                    rows={filteredRows}
+                                    columns={columns}
+                                    pagination
+                                    paginationModel={paginationModel}
+                                    onPaginationModelChange={setPaginationModel}
+                                    pageSizeOptions={[10, 20, 30, 50, 100]}
+                                    disableRowSelectionOnClick
+                                    localeText={{ noRowsLabel: 'No hay recetas para mostrar' }}
+                                />
+                            </Box>
+                        ) : (
+                            <Stack spacing={2} sx={{ flex: 1, minHeight: 300 }}>
+                                {paginatedRows.length > 0 ? (
+                                    <Box sx={{
+                                        display: 'grid',
+                                        gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))',
+                                        gap: 2,
+                                        alignContent: 'start',
+                                    }}>
+                                        {paginatedRows.map((receta) => (
+                                            <Card key={receta.id} variant="outlined" sx={{ display: 'flex', flexDirection: 'column', borderRadius: 2 }}>
+                                                <CardContent sx={{ flex: 1 }}>
+                                                    <Typography variant="h6" sx={{ fontWeight: 700, color: '#1d3b2f', overflowWrap: 'anywhere' }}>
+                                                        {receta._nombre}
+                                                    </Typography>
+                                                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                                                        Fecha: {receta._fecha_registro || 'Sin fecha'}
+                                                    </Typography>
+                                                    <Typography variant="caption" color="text.secondary">
+                                                        ID: {receta.id}
+                                                    </Typography>
+                                                </CardContent>
+                                                <CardActions sx={{ px: 2, pb: 2, pt: 0 }}>
+                                                    <Button
+                                                        variant="outlined"
+                                                        size="small"
+                                                        onClick={() => handleOpenModal(receta)}
+                                                        startIcon={<RemoveRedEyeIcon />}
+                                                    >
+                                                        Ver
+                                                    </Button>
+                                                    <Button
+                                                        variant="contained"
+                                                        color="error"
+                                                        size="small"
+                                                        onClick={() => handleOpenDeleteModal(receta.id)}
+                                                        startIcon={<DeleteIcon />}
+                                                    >
+                                                        Borrar
+                                                    </Button>
+                                                </CardActions>
+                                            </Card>
+                                        ))}
+                                    </Box>
+                                ) : (
+                                    <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+                                        No hay recetas para mostrar
+                                    </Typography>
+                                )}
+                                {pageCount > 1 && (
+                                    <Pagination
+                                        count={pageCount}
+                                        page={currentPage + 1}
+                                        onChange={(_, page) => setPaginationModel((previous) => ({ ...previous, page: page - 1 }))}
+                                        sx={{ alignSelf: 'center', mt: 'auto' }}
+                                    />
+                                )}
+                            </Stack>
+                        )}
+                    </Paper>
+                    <ViewSingleRecetas row={dataRow} open={viewOpenModal} onClose={handleCloseModal} />
+                    <DeleteReceta title='¿Desea eliminar la receta?' value={'0'} route={'/recetaChangeStatus'} open={deleteReceta} id={dataRowDelete} onClose={handleCloseDeleteModal} onSuccess={() => setUpdateRender(valuePrevio => !valuePrevio)} />
+                    <NewItem title='Nueva Receta' open={newRecipe} onClose={handCloseNewRecipe} />
+                </Stack>
             </Box>
             <Snackbar
                 open={snackBarOpen}

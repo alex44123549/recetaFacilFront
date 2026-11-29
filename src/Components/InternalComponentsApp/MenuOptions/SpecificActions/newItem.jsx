@@ -1,19 +1,187 @@
-import { Grid, Container, Stack, Typography, Box, Alert, FormControlLabel, Chip, Checkbox, CircularProgress, Backdrop, Modal } from "@mui/material";
-import CardContent from '@mui/material/CardContent';
-import Card from '@mui/material/Card';
+import {
+    Accordion,
+    AccordionDetails,
+    AccordionSummary,
+    Box,
+    Card,
+    CardContent,
+    Chip,
+    CircularProgress,
+    Divider,
+    Modal,
+    Stack,
+    Typography,
+} from "@mui/material";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ButtonComponent from "../../../Button";
 import Snackbar from '@mui/material/Snackbar';
+import ListItemText from '@mui/material/ListItemText';
+import ListItemButton from '@mui/material/ListItemButton';
 import InputComponent from "../../../../Components/InputComponent";
+import { useState, useEffect } from "react";
+import List from '@mui/material/List';
 
-//import InputComponent from "./InputComponent";
-import { useState, useEffect, useContext } from "react";
-const newItem = (props) => {
-    const [isSuccess, setSuccess] = useState(false);
-    const [isInfo, setInfo] = useState(false);
-    const [isWarning, setWarning] = useState(false);
-    const [isError, setError] = useState(false);
-    const [Message, setMessage] = useState('');
+const parseRecipeList = (value, fieldName) => {
+    let parsedValue = value;
+    if (typeof value === 'string') {
+        try {
+            parsedValue = JSON.parse(value);
+        } catch {
+            throw new Error(`No se pudieron leer ${fieldName} de una receta.`);
+        }
+    }
+
+    if (!Array.isArray(parsedValue) || !parsedValue.every((item) => typeof item === 'string')) {
+        throw new Error(`El formato de ${fieldName} de una receta no es válido.`);
+    }
+
+    return parsedValue;
+};
+
+const NewItem = (props) => {
     const [snackBarOpen, setSnackBarOpen] = useState(false);
+    const [snackBarMessage, setSnackBarMessage] = useState('');
+    const [ingrediente, setIngrediente] = useState("");
+    const [ingredientes, setIngredientes] = useState([]);
+    const [ingredientesSelected, setIngredientesSelected] = useState([]);
+    const [recetaSeleccionada, setRecetaSeleccionada] = useState(null);
+    const [recipesConsulted,setRecipesConsulted] = useState([]);
+    const [recipesLoading, setRecipesLoading] = useState(false);
+    const [recipesSearched, setRecipesSearched] = useState(false);
+    const [recipesSaving, setRecipesSaving] = useState([]);
+    const [savedRecipes, setSavedRecipes] = useState([]);
+
+    useEffect(() => {
+        const item = ingrediente.trim();
+        if (!item) {
+            setIngredientes([]);
+            return undefined;
+        }
+
+        const controller = new AbortController();
+        const consultar = async () => {
+            try {
+                const response = await fetch(
+                    `${import.meta.env.VITE_URL_ENVIRONMENT}/Recipes/findRecipe/${encodeURIComponent(item)}`,
+                    { signal: controller.signal }
+                );
+                if (!response.ok) {
+                    throw new Error(`Error HTTP: ${response.status}`);
+                }
+
+                const data = await response.json();
+                const rows = Array.isArray(data?.data?.Data) ? data.data.Data : [];
+                const items = rows
+                    .map((row) => row?.item)
+                    .filter((value) => typeof value === 'string' && value.trim())
+                    .map((value) => value.trim());
+                setIngredientes(items);
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+
+                console.error("Error al buscar recetas:", error);
+                setSnackBarMessage(error.message || "Error al buscar recetas");
+                setSnackBarOpen(true);
+                setIngredientes([]);
+            }
+        };
+
+        consultar();
+        return () => controller.abort();
+    }, [ingrediente]);
+
+    const consultarRecetas = async () => {
+        if (ingredientesSelected.length === 0 || recipesLoading) return;
+
+        const recipesPeticion = encodeURIComponent(ingredientesSelected.join(','));
+        setRecipesLoading(true);
+        setRecipesSearched(false);
+        setRecipesConsulted([]);
+
+        try {
+            const response = await fetch(`${import.meta.env.VITE_URL_ENVIRONMENT}/Recipes/findRecipes/${recipesPeticion}`);
+            if (!response.ok) {
+                throw new Error(`Error HTTP: ${response.status}`);
+            }
+
+            const data = await response.json();
+            const rows = data?.data?.Data;
+            if (!Array.isArray(rows)) {
+                throw new Error('La respuesta del servidor no contiene una lista de recetas válida.');
+            }
+
+            const recipesById = new Map();
+            rows.forEach((row) => {
+                if (!row || row.id == null || typeof row._title !== 'string') {
+                    throw new Error('La respuesta contiene una receta con datos incompletos.');
+                }
+
+                const id = String(row.id);
+                let recipe = recipesById.get(id);
+                if (!recipe) {
+                    recipe = {
+                        id,
+                        title: row._title,
+                        ingredients: parseRecipeList(row._ingredients, 'los ingredientes'),
+                        directions: parseRecipeList(row._directions, 'las instrucciones'),
+                        matchedItems: [],
+                    };
+                    recipesById.set(id, recipe);
+                }
+
+                if (typeof row.item === 'string' && !recipe.matchedItems.includes(row.item)) {
+                    recipe.matchedItems.push(row.item);
+                }
+            });
+
+            setRecipesConsulted(Array.from(recipesById.values()));
+            setRecipesSearched(true);
+        } catch (error) {
+            console.error('Error al consultar recetas:', error);
+            setSnackBarMessage(error.message || 'Error al consultar recetas');
+            setSnackBarOpen(true);
+        } finally {
+            setRecipesLoading(false);
+        }
+    }
+
+    const guardarReceta = async (recipe) => {
+        if (savedRecipes.includes(recipe.id) || recipesSaving.includes(recipe.id)) return;
+
+        const formData = new FormData();
+        formData.append('mail', localStorage.getItem('correo') || '');
+        formData.append('token', localStorage.getItem('barer') || '');
+        formData.append('Nombre', recipe.title);
+        formData.append('Ingredientes', JSON.stringify(recipe.ingredients));
+        formData.append('id_recipe', recipe.id);
+        formData.append('guardada', '1');
+
+        setRecipesSaving((saving) => [...saving, recipe.id]);
+        try {
+            const response = await fetch(`${import.meta.env.VITE_URL_ENVIRONMENT}/Recetas/createReceta`, {
+                method: 'POST',
+                body: formData,
+            });
+            const payload = await response.json();
+            const result = payload?.data ?? payload;
+            const code = Number(result?.Code);
+
+            if (!response.ok || (code !== 200 && code !== 201)) {
+                throw new Error(result?.Message || `Error HTTP: ${response.status}`);
+            }
+
+            setSavedRecipes((saved) => saved.includes(recipe.id) ? saved : [...saved, recipe.id]);
+            setSnackBarMessage(`"${recipe.title}" se guardó en tus recetas.`);
+            setSnackBarOpen(true);
+        } catch (error) {
+            console.error('Error al guardar receta:', error);
+            setSnackBarMessage(error.message || 'Error al guardar la receta');
+            setSnackBarOpen(true);
+        } finally {
+            setRecipesSaving((saving) => saving.filter((id) => id !== recipe.id));
+        }
+    };
+
 
     const handleClose = (event, reason) => {
         if (reason === 'clickaway') {
@@ -22,66 +190,264 @@ const newItem = (props) => {
 
         setSnackBarOpen(false);
     };
-    const onDelete = ()=>{
-        console.log("psss , por ahora tenemos esto, no es mucho , pero es tiempo invertido");
-    }
+    const handleSelectIngredient = (item) => {
+        setRecetaSeleccionada(item);
+        setRecipesConsulted([]);
+        setRecipesSearched(false);
+        setIngredientesSelected((selected) =>
+            selected.includes(item) ? selected : [...selected, item]
+        );
+    };
+
+    const handleDeleteIngredient = (item) => {
+        setRecipesConsulted([]);
+        setRecipesSearched(false);
+        setIngredientesSelected((selected) => selected.filter((value) => value !== item));
+        setRecetaSeleccionada((selected) => selected === item ? null : selected);
+    };
     return (
         <>
             <Modal sx={{
-                position: 'fixed',
-                width: '90%',
-                maxWidth: '400px'
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                p: { xs: 1, sm: 2 },
             }} open={props.open} onClose={props.onClose} BackdropProps={{
                 onClick: (e) => e.stopPropagation()
             }}>
 
                 <Box sx={{
                     bgcolor: 'background.paper',
-                    position: 'fixed',
-                    width: '90%',
-                    maxWidth: '600px',
-                    top: '50%',
-                    left: '50%',
-                    transform: 'translate(-50%,-50%)',
-                    boxShadow: '24',
-                    p: '2%',
-                    //borderRadius: '5%'
+                    width: '100%',
+                    maxWidth: 900,
+                    maxHeight: 'calc(100dvh - 16px)',
+                    overflowY: 'auto',
+                    borderRadius: { xs: 2, sm: 3 },
+                    boxShadow: 24,
+                    outline: 0,
+                    p: { xs: 2, sm: 3 },
                 }}>
-                    <Typography variant="h5" sx={{ mb: 2 }}>{props.title}</Typography>
-                    <Box>
-                        <Stack direction='row' spacing={2}>
-                            <Box sx={{ width: '100%' }}>
-                                <InputComponent variant='standard' label="Ingrediente" type='email' />
-                                {(isInfo) && <Alert severity="info">{response_backend.data.Message}</Alert>}
-                                {(isWarning) && <Alert severity="warning">{response_backend.data.Message}</Alert>}
-                                {(isSuccess) && <Alert severity="success">{response_backend.data.Message}</Alert>}
-                                {(isError) && <Alert severity="error">{response_backend?.Message || 'SERVER INTERNAL ERROR'}</Alert>}
-                            </Box>
-                            <Box sx={{ width: '70%' }}>
-                                <Typography>Ingredientes</Typography>
-                                <Card>
-                                    <CardContent>
-                                        <Stack direction='column' spacing={1}>
-                                            <Chip label="Pepinos" onDelete={onDelete}/>
-                                            <Chip label="Tocino" onDelete={onDelete}/>
-                                            <Chip label="Arroz" onDelete={onDelete}/>
-                                            <Chip label="Papa" onDelete={onDelete}/>
-                                            <Chip label="Huevos" onDelete={onDelete}/>
-                                        </Stack>
-                                    </CardContent>
-                                </Card>
-                            </Box>
+                    <Stack spacing={{ xs: 2, sm: 2.5 }}>
+                        <Box>
+                            <Typography variant="overline" sx={{ color: '#2b96b6', fontWeight: 700, letterSpacing: 1.2 }}>
+                                RECETAS
+                            </Typography>
+                            <Typography variant="h5" sx={{ fontWeight: 700, color: '#1d3b2f' }}>
+                                {props.title}
+                            </Typography>
+                            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                                Añade ingredientes y encuentra recetas que puedas preparar.
+                            </Typography>
+                        </Box>
+                        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems="stretch">
+                            <Card variant="outlined" sx={{ flex: 1, minWidth: 0, borderRadius: 2 }}>
+                                <CardContent sx={{ p: { xs: 1.75, sm: 2 }, '&:last-child': { pb: { xs: 1.75, sm: 2 } } }}>
+                                    <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#1d3b2f' }}>
+                                        1. Añade ingredientes
+                                    </Typography>
+                                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                                        Escribe para ver sugerencias.
+                                    </Typography>
+                                    <InputComponent
+                                        fullWidth
+                                        variant="outlined"
+                                        label="Ingrediente"
+                                        type="text"
+                                        value={ingrediente}
+                                        onChange={(e) => setIngrediente(e.target.value)}
+                                    />
+                                    <Box
+                                        sx={{
+                                            mt: 1.5,
+                                            maxHeight: { xs: 170, sm: 220 },
+                                            overflowY: 'auto',
+                                            border: '1px solid',
+                                            borderColor: 'divider',
+                                            borderRadius: 2,
+                                        }}
+                                    >
+                                        {ingredientes.length > 0 ? (
+                                            <List dense disablePadding sx={{ p: 0.75 }}>
+                                                {ingredientes.map((item, index) => (
+                                                    <ListItemButton
+                                                        key={`${item}-${index}`}
+                                                        selected={recetaSeleccionada === item}
+                                                        onClick={() => handleSelectIngredient(item)}
+                                                        sx={{
+                                                            borderRadius: 1.5,
+                                                            '&.Mui-selected': { bgcolor: 'rgba(43, 182, 117, 0.12)' },
+                                                            '&.Mui-selected:hover': { bgcolor: 'rgba(43, 182, 117, 0.2)' },
+                                                        }}
+                                                    >
+                                                        <ListItemText
+                                                            primary={item}
+                                                            sx={{ minWidth: 0, '& .MuiListItemText-primary': { overflowWrap: 'anywhere' } }}
+                                                        />
+                                                    </ListItemButton>
+                                                ))}
+                                            </List>
+                                        ) : (
+                                            <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
+                                                {ingrediente.trim()
+                                                    ? 'No hay sugerencias para mostrar.'
+                                                    : 'Las sugerencias aparecerán aquí.'}
+                                            </Typography>
+                                        )}
+                                    </Box>
+                                </CardContent>
+                            </Card>
+                            <Card variant="outlined" sx={{ flex: 1, minWidth: 0, borderRadius: 2 }}>
+                                <CardContent sx={{ p: { xs: 1.75, sm: 2 }, '&:last-child': { pb: { xs: 1.75, sm: 2 } } }}>
+                                    <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
+                                        <Box>
+                                            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#1d3b2f' }}>
+                                                2. Tus ingredientes
+                                            </Typography>
+                                            <Typography variant="body2" color="text.secondary">
+                                                Seleccionados
+                                            </Typography>
+                                        </Box>
+                                        <Chip
+                                            size="small"
+                                            label={ingredientesSelected.length}
+                                            sx={{ bgcolor: 'rgba(43, 182, 117, 0.12)', color: '#1d3b2f', fontWeight: 700 }}
+                                        />
+                                    </Stack>
+                                    <Box
+                                        sx={{
+                                            minHeight: { xs: 110, sm: 170 },
+                                            p: 1.5,
+                                            borderRadius: 2,
+                                            bgcolor: 'action.hover',
+                                        }}
+                                    >
+                                        {ingredientesSelected.length > 0 ? (
+                                            <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
+                                                {ingredientesSelected.map((item) => (
+                                                    <Chip
+                                                        key={item}
+                                                        size="small"
+                                                        label={item}
+                                                        onDelete={() => handleDeleteIngredient(item)}
+                                                        sx={{ maxWidth: '100%' }}
+                                                    />
+                                                ))}
+                                            </Stack>
+                                        ) : (
+                                            <Typography variant="body2" color="text.secondary">
+                                                Selecciona una sugerencia para agregarla aquí.
+                                            </Typography>
+                                        )}
+                                    </Box>
+                                </CardContent>
+                            </Card>
                         </Stack>
-                    </Box>
-                    <Stack direction='column' spacing={1}>
-                        <ButtonComponent variant='contained' sx={{ bgcolor: '#75c7dbff', width: '100%' }} text='Buscar Recetas' />
-                        <ButtonComponent variant='contained' sx={{ bgcolor: '#db7575ff', width: '100%' }} onClick={props.onClose} text='Cerrar' />
+                        <Stack direction={{ xs: 'column-reverse', sm: 'row' }} spacing={1}>
+                            <ButtonComponent
+                                variant='outlined'
+                                sx={{ color: '#1d3b2f', borderColor: '#1d3b2f', width: { xs: '100%', sm: 'auto' }, textTransform: 'none' }}
+                                onClick={props.onClose}
+                                text='Cerrar'
+                            />
+                            <ButtonComponent
+                                variant='contained'
+                                sx={{ bgcolor: '#2bb675', width: { xs: '100%', sm: 'auto' }, ml: { sm: 'auto' }, textTransform: 'none', '&:hover': { bgcolor: '#229a62' } }}
+                                text={recipesLoading ? 'Buscando...' : 'Buscar recetas'}
+                                onClick={consultarRecetas}
+                                disabled={recipesLoading || ingredientesSelected.length === 0}
+                            />
+                        </Stack>
+                        {recipesLoading && (
+                            <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="center" sx={{ py: 2 }}>
+                                <CircularProgress size={22} />
+                                <Typography variant="body2" color="text.secondary">
+                                    Buscando recetas...
+                                </Typography>
+                            </Stack>
+                        )}
+                        {!recipesLoading && recipesSearched && recipesConsulted.length === 0 && (
+                            <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                                No encontramos recetas con esos ingredientes. Prueba con otra combinación.
+                            </Typography>
+                        )}
+                        {!recipesLoading && recipesConsulted.length > 0 && (
+                            <Stack spacing={1.5}>
+                                <Typography variant="h6" sx={{ fontWeight: 700, color: '#1d3b2f' }}>
+                                    Recetas encontradas ({recipesConsulted.length})
+                                </Typography>
+                                {recipesConsulted.map((recipe) => (
+                                    <Card key={recipe.id} variant="outlined" sx={{ borderRadius: 2 }}>
+                                        <CardContent sx={{ pb: 1, '&:last-child': { pb: 1 } }}>
+                                            <Typography variant="h6" sx={{ fontWeight: 700, color: '#1d3b2f' }}>
+                                                {recipe.title}
+                                            </Typography>
+                                            {recipe.matchedItems.length > 0 && (
+                                                <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1} sx={{ mt: 1 }}>
+                                                    <Typography variant="body2" color="text.secondary" sx={{ alignSelf: 'center' }}>
+                                                        Coincide con:
+                                                    </Typography>
+                                                    {recipe.matchedItems.map((item) => (
+                                                        <Chip key={item} size="small" label={item} color="success" variant="outlined" />
+                                                    ))}
+                                                </Stack>
+                                            )}
+                                            <Stack direction="row" justifyContent="flex-end" sx={{ mt: 1.5 }}>
+                                                <ButtonComponent
+                                                    variant={savedRecipes.includes(recipe.id) ? 'outlined' : 'contained'}
+                                                    sx={{
+                                                        bgcolor: savedRecipes.includes(recipe.id) ? 'transparent' : '#2bb675',
+                                                        color: savedRecipes.includes(recipe.id) ? '#1d3b2f' : '#fff',
+                                                        borderColor: '#2bb675',
+                                                        textTransform: 'none',
+                                                        '&:hover': { bgcolor: savedRecipes.includes(recipe.id) ? 'action.hover' : '#229a62' },
+                                                    }}
+                                                    text={
+                                                        recipesSaving.includes(recipe.id)
+                                                            ? 'Guardando...'
+                                                            : savedRecipes.includes(recipe.id)
+                                                                ? 'Guardada'
+                                                                : 'Guardar receta'
+                                                    }
+                                                    onClick={() => guardarReceta(recipe)}
+                                                    disabled={recipesSaving.includes(recipe.id) || savedRecipes.includes(recipe.id)}
+                                                />
+                                            </Stack>
+                                        </CardContent>
+                                        <Accordion disableGutters elevation={0} sx={{ '&:before': { display: 'none' } }}>
+                                            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                                                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                                    Ver ingredientes y preparación
+                                                </Typography>
+                                            </AccordionSummary>
+                                            <AccordionDetails>
+                                                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                                                    Ingredientes
+                                                </Typography>
+                                                <Box component="ul" sx={{ mt: 0, pl: 2.5 }}>
+                                                    {recipe.ingredients.map((ingredient, index) => (
+                                                        <li key={`${ingredient}-${index}`}>
+                                                            <Typography variant="body2">{ingredient}</Typography>
+                                                        </li>
+                                                    ))}
+                                                </Box>
+                                                <Divider sx={{ my: 1.5 }} />
+                                                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                                                    Preparación
+                                                </Typography>
+                                                <Box component="ol" sx={{ mt: 0, pl: 2.5 }}>
+                                                    {recipe.directions.map((direction, index) => (
+                                                        <li key={`${direction}-${index}`}>
+                                                            <Typography variant="body2">{direction}</Typography>
+                                                        </li>
+                                                    ))}
+                                                </Box>
+                                            </AccordionDetails>
+                                        </Accordion>
+                                    </Card>
+                                ))}
+                            </Stack>
+                        )}
                     </Stack>
-                    <br />
-                    {(isInfo) && <Alert severity="info">{Message}</Alert>}
-                    {(isWarning) && <Alert severity="warning">{Message}</Alert>}
-                    {(isSuccess) && <Alert severity="success">{Message}</Alert>}
-                    {(isError) && <Alert severity="error">{Message || 'SERVER INTERNAL ERROR'}</Alert>}
                 </Box>
 
 
@@ -90,9 +456,9 @@ const newItem = (props) => {
                 open={snackBarOpen}
                 autoHideDuration={6000}
                 onClose={handleClose}
-                message="Ocurrio un error al realizar la Acción"
+                message={snackBarMessage}
             />
         </>
     );
 }
-export default newItem;
+export default NewItem;
