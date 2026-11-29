@@ -2,8 +2,10 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import {
     Box,
     Breadcrumbs,
+    Avatar,
     Button,
     Card,
+    CardActionArea,
     CardActions,
     CardContent,
     CircularProgress,
@@ -11,9 +13,11 @@ import {
     DialogActions,
     DialogContent,
     DialogTitle,
+    Divider,
     InputAdornment,
     List,
     ListItem,
+    ListItemAvatar,
     ListItemText,
     Link,
     Pagination,
@@ -28,7 +32,11 @@ import {
 import CachedIcon from '@mui/icons-material/Cached';
 import CreateIcon from '@mui/icons-material/Create';
 import AccionesFila from './AccionesFila';
-import { estiloTabla, formatearFecha, textosTabla, vistaInicial } from './tablas';
+import { estiloTabla, formatearDia, formatearFecha, listaDeTextos, plural, textosTabla, vistaInicial } from './tablas';
+import NewReceta from './NewReceta';
+import AddIcon from '@mui/icons-material/Add';
+import RestaurantIcon from '@mui/icons-material/Restaurant';
+import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import SearchIcon from '@mui/icons-material/Search';
 import ViewModuleIcon from '@mui/icons-material/ViewModule';
 import TableRowsIcon from '@mui/icons-material/TableRows';
@@ -84,6 +92,16 @@ const NewCollection = () => {
     const [snackbarOpen, setSnackbarOpen] = useState(false);
     const [snackbarMessage, setSnackbarMessage] = useState('');
     const [snackbarSeverity, setSnackbarSeverity] = useState('success');
+    // Receta que se va a quitar de la colección abierta (espera confirmación).
+    const [recipeToRemove, setRecipeToRemove] = useState(null);
+    const [addSearch, setAddSearch] = useState('');
+
+    // collectionDialogOpen = se está viendo una colección (pantalla de recetas filtrada), ya no un modal.
+    const volverAColecciones = () => {
+        setCollectionDialogOpen(false);
+        setActiveCollection(null);
+        setCollectionRecipes([]);
+    };
 
     const notify = (message, severity = 'success') => {
         setSnackbarMessage(message);
@@ -208,6 +226,7 @@ const NewCollection = () => {
     };
 
     const handleOpenAddRecipes = async () => {
+        setAddSearch('');
         setAddRecipesDialogOpen(true);
         setLoadingAvailableRecipes(true);
         try {
@@ -291,6 +310,7 @@ const NewCollection = () => {
                     ? { ...row, 'Cantidad de Recetas': Math.max(0, Number(row['Cantidad de Recetas'] || 0) - 1) }
                     : row
             )));
+            setRecipeToRemove(null);
             notify(result.Message || 'Receta retirada de la colección.');
         } catch (error) {
             console.error('Error al retirar la receta de la colección:', error);
@@ -364,7 +384,28 @@ const NewCollection = () => {
 
     const { openDrawer, setOptions } = useContext(dataContext);
 
+    const recetasParaAgregar = (() => {
+        const query = addSearch.trim().toLocaleLowerCase();
+        if (!query) return availableRecipes;
+        return availableRecipes.filter((recipe) => String(recipe._nombre).toLocaleLowerCase().includes(query));
+    })();
+
     return (
+        <>
+        {collectionDialogOpen && activeCollection ? (
+            <NewReceta
+                key={activeCollection.id}
+                coleccion={{
+                    nombre: activeCollection._nombre,
+                    recetas: collectionRecipes,
+                    cargando: isLoadingCollection,
+                    onVolver: volverAColecciones,
+                    onAgregar: handleOpenAddRecipes,
+                    onQuitar: setRecipeToRemove,
+                    onActualizar: () => handleOpenCollection(activeCollection),
+                }}
+            />
+        ) : (
         <Box
             component="main"
             sx={{
@@ -513,21 +554,31 @@ const NewCollection = () => {
                                     alignContent: 'start',
                                 }}>
                                     {paginatedRows.map((collection) => (
-                                        <Card key={collection.id} variant="outlined" sx={{ borderRadius: 2 }}>
-                                            <CardContent>
-                                                <Typography variant="h6" sx={{ fontWeight: 700, color: '#1d3b2f', overflowWrap: 'anywhere' }}>
-                                                    {collection._nombre}
-                                                </Typography>
-                                                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                                                    {Number(collection['Cantidad de Recetas'] ?? 0) === 1
-                                                        ? '1 receta'
-                                                        : `${collection['Cantidad de Recetas'] ?? 0} recetas`}
-                                                </Typography>
+                                        <Card key={collection.id} variant="outlined" sx={{ display: 'flex', flexDirection: 'column', borderRadius: 2, transition: 'box-shadow .2s', '&:hover': { boxShadow: 3 } }}>
+                                            <CardActionArea onClick={() => handleOpenCollection(collection)} sx={{ flex: 1 }}>
+                                                <CardContent>
+                                                    <Stack direction="row" spacing={1.5} alignItems="center">
+                                                        <Avatar variant="rounded" sx={{ bgcolor: 'rgba(43, 182, 117, 0.12)', color: '#2bb675', width: 48, height: 48 }}>
+                                                            <LibraryBooksIcon />
+                                                        </Avatar>
+                                                        <Box sx={{ minWidth: 0 }}>
+                                                            <Typography variant="h6" sx={{ fontWeight: 700, color: '#1d3b2f', lineHeight: 1.3 }} noWrap title={collection._nombre}>
+                                                                {collection._nombre}
+                                                            </Typography>
+                                                            <Typography variant="body2" color="text.secondary">
+                                                                {Number(collection['Cantidad de Recetas'] ?? 0) === 0
+                                                                    ? 'Todavía sin recetas'
+                                                                    : plural(collection['Cantidad de Recetas'], 'receta', 'recetas')}
+                                                            </Typography>
+                                                        </Box>
+                                                    </Stack>
+                                                </CardContent>
+                                            </CardActionArea>
+                                            <Divider />
+                                            <CardActions sx={{ px: 2, py: 1, justifyContent: 'space-between' }}>
                                                 <Typography variant="caption" color="text.secondary">
-                                                    Creada: {formatearFecha(collection._fecha_registro)}
+                                                    Creada el {formatearDia(collection._fecha_registro)}
                                                 </Typography>
-                                            </CardContent>
-                                            <CardActions sx={{ px: 2, pb: 1.5, pt: 0, justifyContent: 'flex-end' }}>
                                                 <AccionesFila
                                                     que="colección"
                                                     onVer={() => handleOpenCollection(collection)}
@@ -554,6 +605,8 @@ const NewCollection = () => {
                     )}
                 </Paper>
             </Stack>
+        </Box>
+        )}
             <Dialog
                 open={createDialogOpen}
                 onClose={() => !isCreating && setCreateDialogOpen(false)}
@@ -590,60 +643,31 @@ const NewCollection = () => {
                 </DialogActions>
             </Dialog>
             <Dialog
-                open={collectionDialogOpen}
-                onClose={() => setCollectionDialogOpen(false)}
+                open={Boolean(recipeToRemove)}
+                onClose={() => !busyRecipeIds.includes(String(recipeToRemove?.id)) && setRecipeToRemove(null)}
                 fullWidth
-                maxWidth="sm"
+                maxWidth="xs"
             >
-                <DialogTitle>{activeCollection?._nombre || 'Colección'}</DialogTitle>
-                <DialogContent dividers>
-                    {isLoadingCollection ? (
-                        <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="center" sx={{ py: 4 }}>
-                            <CircularProgress size={22} />
-                            <Typography color="text.secondary">Cargando recetas...</Typography>
-                        </Stack>
-                    ) : collectionRecipes.length > 0 ? (
-                        <List disablePadding>
-                            {collectionRecipes.map((recipe) => (
-                                <ListItem
-                                    key={recipe.id}
-                                    divider
-                                    secondaryAction={
-                                        <Button
-                                            size="small"
-                                            color="error"
-                                            disabled={busyRecipeIds.includes(String(recipe.id))}
-                                            onClick={() => handleRemoveRecipe(recipe)}
-                                        >
-                                            Quitar
-                                        </Button>
-                                    }
-                                >
-                                    <ListItemText
-                                        primary={recipe._nombre}
-                                        secondary={recipe._fecha_registro ? `Guardada: ${recipe._fecha_registro}` : undefined}
-                                        sx={{ pr: 8 }}
-                                    />
-                                </ListItem>
-                            ))}
-                        </List>
-                    ) : (
-                        <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-                            Esta colección todavía no tiene recetas.
-                        </Typography>
-                    )}
+                <DialogTitle>¿Quitar de la colección?</DialogTitle>
+                <DialogContent>
+                    <Typography color="text.secondary">
+                        Se quitará “{recipeToRemove?._nombre}” de “{activeCollection?._nombre}”. La receta sigue en tus
+                        recetas guardadas y en tus otras colecciones.
+                    </Typography>
                 </DialogContent>
-                <DialogActions sx={{ px: 3, py: 2 }}>
-                    <Button
-                        variant="contained"
-                        startIcon={<CreateIcon />}
-                        onClick={handleOpenAddRecipes}
-                        disabled={isLoadingCollection}
-                        sx={{ bgcolor: '#2bb675', textTransform: 'none' }}
-                    >
-                        Añadir receta
+                <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <Button onClick={() => setRecipeToRemove(null)} sx={{ textTransform: 'none' }}>
+                        Cancelar
                     </Button>
-                    <Button onClick={() => setCollectionDialogOpen(false)}>Cerrar</Button>
+                    <Button
+                        color="warning"
+                        variant="contained"
+                        onClick={() => handleRemoveRecipe(recipeToRemove)}
+                        disabled={busyRecipeIds.includes(String(recipeToRemove?.id))}
+                        sx={{ textTransform: 'none' }}
+                    >
+                        {busyRecipeIds.includes(String(recipeToRemove?.id)) ? 'Quitando...' : 'Quitar'}
+                    </Button>
                 </DialogActions>
             </Dialog>
             <Dialog
@@ -652,42 +676,88 @@ const NewCollection = () => {
                 fullWidth
                 maxWidth="sm"
             >
-                <DialogTitle>Añadir recetas guardadas</DialogTitle>
-                <DialogContent dividers>
+                <DialogTitle sx={{ pb: 1 }}>
+                    Agregar recetas
+                    <Typography variant="body2" color="text.secondary">
+                        a “{activeCollection?._nombre}”, desde tus recetas guardadas
+                    </Typography>
+                </DialogTitle>
+                <Box sx={{ px: 3, pb: 1.5 }}>
+                    <TextField
+                        size="small"
+                        fullWidth
+                        placeholder="Buscar por nombre"
+                        value={addSearch}
+                        onChange={(event) => setAddSearch(event.target.value)}
+                        InputProps={{
+                            startAdornment: (
+                                <InputAdornment position="start">
+                                    <SearchIcon fontSize="small" />
+                                </InputAdornment>
+                            ),
+                        }}
+                    />
+                </Box>
+                <DialogContent dividers sx={{ p: 0, minHeight: 240 }}>
                     {isLoadingAvailableRecipes ? (
-                        <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="center" sx={{ py: 4 }}>
+                        <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="center" sx={{ py: 6 }}>
                             <CircularProgress size={22} />
                             <Typography color="text.secondary">Cargando tus recetas...</Typography>
                         </Stack>
-                    ) : availableRecipes.length > 0 ? (
+                    ) : recetasParaAgregar.length > 0 ? (
                         <List disablePadding>
-                            {availableRecipes.map((recipe) => (
-                                <ListItem
-                                    key={recipe.id}
-                                    divider
-                                    secondaryAction={
-                                        <Button
-                                            size="small"
-                                            variant="outlined"
-                                            disabled={busyRecipeIds.includes(String(recipe.id))}
-                                            onClick={() => handleAddRecipe(recipe)}
-                                        >
-                                            {busyRecipeIds.includes(String(recipe.id)) ? 'Añadiendo...' : 'Añadir'}
-                                        </Button>
-                                    }
-                                >
-                                    <ListItemText primary={recipe._nombre} sx={{ pr: 9 }} />
-                                </ListItem>
-                            ))}
+                            {recetasParaAgregar.map((recipe) => {
+                                const ocupada = busyRecipeIds.includes(String(recipe.id));
+                                const ingredientes = listaDeTextos(recipe._ingredientes);
+                                return (
+                                    <ListItem
+                                        key={recipe.id}
+                                        divider
+                                        sx={{ px: 3 }}
+                                        secondaryAction={
+                                            <Button
+                                                size="small"
+                                                variant="outlined"
+                                                color="success"
+                                                startIcon={<AddIcon />}
+                                                disabled={ocupada}
+                                                onClick={() => handleAddRecipe(recipe)}
+                                                sx={{ textTransform: 'none' }}
+                                            >
+                                                {ocupada ? 'Agregando...' : 'Agregar'}
+                                            </Button>
+                                        }
+                                    >
+                                        <ListItemAvatar>
+                                            <Avatar variant="rounded" sx={{ bgcolor: 'rgba(43, 182, 117, 0.12)', color: '#2bb675' }}>
+                                                <RestaurantIcon fontSize="small" />
+                                            </Avatar>
+                                        </ListItemAvatar>
+                                        <ListItemText
+                                            primary={recipe._nombre}
+                                            secondary={ingredientes.length
+                                                ? `${plural(ingredientes.length, 'ingrediente', 'ingredientes')} · ${ingredientes.slice(0, 2).join(', ')}${ingredientes.length > 2 ? '…' : ''}`
+                                                : undefined}
+                                            primaryTypographyProps={{ fontWeight: 600 }}
+                                            secondaryTypographyProps={{ noWrap: true }}
+                                            sx={{ pr: 12 }}
+                                        />
+                                    </ListItem>
+                                );
+                            })}
                         </List>
                     ) : (
-                        <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-                            No tienes otras recetas guardadas para añadir.
+                        <Typography color="text.secondary" sx={{ py: 6, px: 3, textAlign: 'center' }}>
+                            {addSearch.trim()
+                                ? 'Ninguna receta guardada coincide con la búsqueda.'
+                                : 'Todas tus recetas guardadas ya están en esta colección.'}
                         </Typography>
                     )}
                 </DialogContent>
-                <DialogActions sx={{ px: 3, py: 2 }}>
-                    <Button onClick={() => setAddRecipesDialogOpen(false)}>Cerrar</Button>
+                <DialogActions sx={{ px: 3, py: 1.5 }}>
+                    <Button onClick={() => setAddRecipesDialogOpen(false)} sx={{ textTransform: 'none' }}>
+                        Listo
+                    </Button>
                 </DialogActions>
             </Dialog>
             <Dialog
@@ -729,7 +799,7 @@ const NewCollection = () => {
                     {snackbarMessage}
                 </Alert>
             </Snackbar>
-        </Box>
+        </>
     );
 };
 

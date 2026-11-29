@@ -17,28 +17,7 @@ import TabContext from "@mui/lab/TabContext";
 import TabList from '@mui/lab/TabList';
 import TabPanel from '@mui/lab/TabPanel';
 
-const readList = (raw) => {
-    if (Array.isArray(raw)) return raw;
-    if (raw && typeof raw === 'object') return Object.values(raw);
-    if (typeof raw !== 'string') return [];
-
-    const text = raw.trim();
-    if (!text || text.toLowerCase() === 'undefined' || text.toLowerCase() === 'null') return [];
-
-    try {
-        const parsed = JSON.parse(text);
-        if (typeof parsed === 'string' && parsed === text) return [text];
-        return readList(parsed);
-    } catch {
-        return text.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
-    }
-};
-
-const getItemText = (item) => {
-    if (typeof item === 'string' || typeof item === 'number') return String(item).trim();
-    if (!item || typeof item !== 'object') return '';
-    return String(item.text ?? item.instruction ?? item.instruccion ?? item.name ?? item.nombre ?? '').trim();
-};
+import { listaDeTextos } from '../tablas';
 
 const ViewSingleRecetas = ({ row = {}, open, onClose }) => {
     const [valueTab, setValueTab] = useState('1');
@@ -46,11 +25,11 @@ const ViewSingleRecetas = ({ row = {}, open, onClose }) => {
     const recipeKey = row._id ?? row.id ?? row._nombre;
 
     const ingredients = useMemo(
-        () => readList(row._ingredientes).map(getItemText).filter(Boolean),
+        () => listaDeTextos(row._ingredientes),
         [row._ingredientes]
     );
     const instructions = useMemo(
-        () => readList(row.Instrucciones).map(getItemText).filter(Boolean),
+        () => listaDeTextos(row.Instrucciones),
         [row.Instrucciones]
     );
 

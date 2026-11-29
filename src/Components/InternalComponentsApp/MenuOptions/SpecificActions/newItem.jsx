@@ -1,9 +1,8 @@
 import {
-    Accordion,
-    AccordionDetails,
-    AccordionSummary,
     Box,
+    Button,
     Card,
+    CardActions,
     CardContent,
     Chip,
     CircularProgress,
@@ -12,8 +11,13 @@ import {
     Stack,
     Typography,
 } from "@mui/material";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import RemoveRedEyeIcon from '@mui/icons-material/RemoveRedEye';
+import ShoppingBasketIcon from '@mui/icons-material/ShoppingBasket';
+import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered';
 import ButtonComponent from "../../../Button";
+import ViewSingleRecetas from "./viewSingleRecetas";
+import { plural } from "../tablas";
 import Snackbar from '@mui/material/Snackbar';
 import ListItemText from '@mui/material/ListItemText';
 import ListItemButton from '@mui/material/ListItemButton';
@@ -47,9 +51,11 @@ const NewItem = (props) => {
     const [recetaSeleccionada, setRecetaSeleccionada] = useState(null);
     const [recipesConsulted,setRecipesConsulted] = useState([]);
     const [recipesLoading, setRecipesLoading] = useState(false);
-    const [recipesSearched, setRecipesSearched] = useState(false);
     const [recipesSaving, setRecipesSaving] = useState([]);
     const [savedRecipes, setSavedRecipes] = useState([]);
+    // 'ingredientes' (paso 1) o 'resultados' (paso 2): los resultados reemplazan al formulario en vez de crecer debajo.
+    const [paso, setPaso] = useState('ingredientes');
+    const [recetaDetalle, setRecetaDetalle] = useState(null);
 
     useEffect(() => {
         const item = ingrediente.trim();
@@ -95,7 +101,6 @@ const NewItem = (props) => {
 
         const recipesPeticion = encodeURIComponent(ingredientesSelected.join(','));
         setRecipesLoading(true);
-        setRecipesSearched(false);
         setRecipesConsulted([]);
 
         try {
@@ -135,7 +140,7 @@ const NewItem = (props) => {
             });
 
             setRecipesConsulted(Array.from(recipesById.values()));
-            setRecipesSearched(true);
+            setPaso('resultados');
         } catch (error) {
             console.error('Error al consultar recetas:', error);
             setSnackBarMessage(error.message || 'Error al consultar recetas');
@@ -193,7 +198,6 @@ const NewItem = (props) => {
     const handleSelectIngredient = (item) => {
         setRecetaSeleccionada(item);
         setRecipesConsulted([]);
-        setRecipesSearched(false);
         setIngredientesSelected((selected) =>
             selected.includes(item) ? selected : [...selected, item]
         );
@@ -201,7 +205,6 @@ const NewItem = (props) => {
 
     const handleDeleteIngredient = (item) => {
         setRecipesConsulted([]);
-        setRecipesSearched(false);
         setIngredientesSelected((selected) => selected.filter((value) => value !== item));
         setRecetaSeleccionada((selected) => selected === item ? null : selected);
     };
@@ -239,6 +242,8 @@ const NewItem = (props) => {
                                 Añade ingredientes y encuentra recetas que puedas preparar.
                             </Typography>
                         </Box>
+                        {paso === 'ingredientes' ? (
+                        <>
                         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems="stretch">
                             <Card variant="outlined" sx={{ flex: 1, minWidth: 0, borderRadius: 2 }}>
                                 <CardContent sx={{ p: { xs: 1.75, sm: 2 }, '&:last-child': { pb: { xs: 1.75, sm: 2 } } }}>
@@ -365,25 +370,49 @@ const NewItem = (props) => {
                                 </Typography>
                             </Stack>
                         )}
-                        {!recipesLoading && recipesSearched && recipesConsulted.length === 0 && (
-                            <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
-                                No encontramos recetas con esos ingredientes. Prueba con otra combinación.
-                            </Typography>
-                        )}
-                        {!recipesLoading && recipesConsulted.length > 0 && (
-                            <Stack spacing={1.5}>
-                                <Typography variant="h6" sx={{ fontWeight: 700, color: '#1d3b2f' }}>
-                                    Recetas encontradas ({recipesConsulted.length})
+                        </>
+                        ) : (
+                        <>
+                            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ xs: 'flex-start', sm: 'center' }}>
+                                <Button
+                                    startIcon={<ArrowBackIcon />}
+                                    onClick={() => setPaso('ingredientes')}
+                                    sx={{ textTransform: 'none', color: '#1d3b2f' }}
+                                >
+                                    Cambiar ingredientes
+                                </Button>
+                                <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1} alignItems="center">
+                                    <Typography variant="body2" color="text.secondary">
+                                        {plural(recipesConsulted.length, 'receta', 'recetas')} con:
+                                    </Typography>
+                                    {ingredientesSelected.map((item) => (
+                                        <Chip key={item} size="small" label={item} />
+                                    ))}
+                                </Stack>
+                            </Stack>
+                            {recipesConsulted.length === 0 ? (
+                                <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 6 }}>
+                                    No encontramos recetas con esos ingredientes. Prueba con otra combinación.
                                 </Typography>
+                            ) : (
+                            <Box sx={{
+                                display: 'grid',
+                                gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 250px), 1fr))',
+                                gap: 2,
+                            }}>
                                 {recipesConsulted.map((recipe) => (
-                                    <Card key={recipe.id} variant="outlined" sx={{ borderRadius: 2 }}>
-                                        <CardContent sx={{ pb: 1, '&:last-child': { pb: 1 } }}>
-                                            <Typography variant="h6" sx={{ fontWeight: 700, color: '#1d3b2f' }}>
+                                    <Card key={recipe.id} variant="outlined" sx={{ display: 'flex', flexDirection: 'column', borderRadius: 2 }}>
+                                        <CardContent sx={{ flex: 1 }}>
+                                            <Typography variant="h6" sx={{ fontWeight: 700, color: '#1d3b2f', lineHeight: 1.3, overflowWrap: 'anywhere' }}>
                                                 {recipe.title}
                                             </Typography>
+                                            <Stack direction="row" spacing={1} sx={{ mt: 1.25 }}>
+                                                <Chip size="small" icon={<ShoppingBasketIcon />} label={plural(recipe.ingredients.length, 'ingrediente', 'ingredientes')} variant="outlined" />
+                                                <Chip size="small" icon={<FormatListNumberedIcon />} label={plural(recipe.directions.length, 'paso', 'pasos')} variant="outlined" />
+                                            </Stack>
                                             {recipe.matchedItems.length > 0 && (
-                                                <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1} sx={{ mt: 1 }}>
-                                                    <Typography variant="body2" color="text.secondary" sx={{ alignSelf: 'center' }}>
+                                                <Stack direction="row" useFlexGap flexWrap="wrap" spacing={0.75} alignItems="center" sx={{ mt: 1.5 }}>
+                                                    <Typography variant="caption" color="text.secondary">
                                                         Coincide con:
                                                     </Typography>
                                                     {recipe.matchedItems.map((item) => (
@@ -391,7 +420,22 @@ const NewItem = (props) => {
                                                     ))}
                                                 </Stack>
                                             )}
-                                            <Stack direction="row" justifyContent="flex-end" sx={{ mt: 1.5 }}>
+                                        </CardContent>
+                                        <Divider />
+                                        <CardActions sx={{ px: 2, py: 1, justifyContent: 'space-between' }}>
+                                            <Button
+                                                size="small"
+                                                startIcon={<RemoveRedEyeIcon />}
+                                                sx={{ textTransform: 'none' }}
+                                                onClick={() => setRecetaDetalle({
+                                                    id: recipe.id,
+                                                    _nombre: recipe.title,
+                                                    _ingredientes: recipe.ingredients,
+                                                    Instrucciones: recipe.directions,
+                                                })}
+                                            >
+                                                Ver
+                                            </Button>
                                                 <ButtonComponent
                                                     variant={savedRecipes.includes(recipe.id) ? 'outlined' : 'contained'}
                                                     sx={{
@@ -411,47 +455,31 @@ const NewItem = (props) => {
                                                     onClick={() => guardarReceta(recipe)}
                                                     disabled={recipesSaving.includes(recipe.id) || savedRecipes.includes(recipe.id)}
                                                 />
-                                            </Stack>
-                                        </CardContent>
-                                        <Accordion disableGutters elevation={0} sx={{ '&:before': { display: 'none' } }}>
-                                            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                                                <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                                    Ver ingredientes y preparación
-                                                </Typography>
-                                            </AccordionSummary>
-                                            <AccordionDetails>
-                                                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
-                                                    Ingredientes
-                                                </Typography>
-                                                <Box component="ul" sx={{ mt: 0, pl: 2.5 }}>
-                                                    {recipe.ingredients.map((ingredient, index) => (
-                                                        <li key={`${ingredient}-${index}`}>
-                                                            <Typography variant="body2">{ingredient}</Typography>
-                                                        </li>
-                                                    ))}
-                                                </Box>
-                                                <Divider sx={{ my: 1.5 }} />
-                                                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
-                                                    Preparación
-                                                </Typography>
-                                                <Box component="ol" sx={{ mt: 0, pl: 2.5 }}>
-                                                    {recipe.directions.map((direction, index) => (
-                                                        <li key={`${direction}-${index}`}>
-                                                            <Typography variant="body2">{direction}</Typography>
-                                                        </li>
-                                                    ))}
-                                                </Box>
-                                            </AccordionDetails>
-                                        </Accordion>
+                                        </CardActions>
                                     </Card>
                                 ))}
+                            </Box>
+                            )}
+                            <Stack direction="row" justifyContent="flex-end">
+                                <ButtonComponent
+                                    variant='outlined'
+                                    sx={{ color: '#1d3b2f', borderColor: '#1d3b2f', textTransform: 'none' }}
+                                    onClick={props.onClose}
+                                    text='Cerrar'
+                                />
                             </Stack>
+                        </>
                         )}
                     </Stack>
                 </Box>
 
 
             </Modal>
+            <ViewSingleRecetas
+                open={recetaDetalle !== null}
+                row={recetaDetalle ?? {}}
+                onClose={() => setRecetaDetalle(null)}
+            />
             <Snackbar
                 open={snackBarOpen}
                 autoHideDuration={6000}

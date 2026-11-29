@@ -5,6 +5,8 @@ import {
     Card,
     CardActions,
     CardContent,
+    Chip,
+    Divider,
     InputAdornment,
     Link,
     Pagination,
@@ -18,7 +20,11 @@ import {
 import CachedIcon from '@mui/icons-material/Cached';
 import CreateIcon from '@mui/icons-material/Create';
 import AccionesFila from './AccionesFila';
-import { estiloTabla, formatearFecha, textosTabla, vistaInicial } from './tablas';
+import { estiloTabla, formatearDia, formatearFecha, listaDeTextos, plural, textosTabla, vistaInicial } from './tablas';
+import ShoppingBasketIcon from '@mui/icons-material/ShoppingBasket';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import AddIcon from '@mui/icons-material/Add';
+import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered';
 import SearchIcon from '@mui/icons-material/Search';
 import ViewModuleIcon from '@mui/icons-material/ViewModule';
 import TableRowsIcon from '@mui/icons-material/TableRows';
@@ -30,8 +36,12 @@ import DeleteReceta from "./SpecificActions/deleteItem";
 import Snackbar from '@mui/material/Snackbar';
 import NewItem from "./SpecificActions/newItem";
 
-const NewReceta = () => {
-    const [rowsBD, setRows] = useState([]);
+// Sin `coleccion` es "Mis recetas" (consulta todas las guardadas). Con `coleccion` muestra solo las recetas de esa
+// colección, que le pasa Colecciones: { nombre, recetas, cargando, onVolver, onAgregar, onQuitar, onActualizar }.
+// Ahí la acción de la fila QUITA la receta de la colección; nunca la borra de las guardadas.
+const NewReceta = ({ coleccion = null }) => {
+    const [rowsPropias, setRows] = useState([]);
+    const rowsBD = coleccion ? coleccion.recetas : rowsPropias;
     const [reloadData, setReloadData] = useState(false);
     const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 10 });
     const [viewOpenModal, setStatusModal] = useState(false);
@@ -69,6 +79,12 @@ const NewReceta = () => {
         setDataRowDelete(param);
         setDelete(true);
     }
+    // En una colección la acción de la fila quita la receta de ella (Colecciones pide la confirmación).
+    const accionQuitar = (receta) => (coleccion ? coleccion.onQuitar(receta) : handleOpenDeleteModal(receta.id));
+    const textoQuitar = coleccion ? 'Quitar de la colección' : 'Borrar receta';
+    const textoVacio = coleccion
+        ? 'Esta colección todavía no tiene recetas. Usa "Agregar recetas".'
+        : 'No hay recetas para mostrar';
 
     const handleOpenModal = (param) => {
         setDataRow(param)
@@ -96,7 +112,9 @@ const NewReceta = () => {
                 <AccionesFila
                     que="receta"
                     onVer={() => handleOpenModal(params.row)}
-                    onBorrar={() => handleOpenDeleteModal(params.row.id)}
+                    onBorrar={() => accionQuitar(params.row)}
+                    textoBorrar={textoQuitar}
+                    soloQuitar={Boolean(coleccion)}
                 />
             ),
         },
@@ -105,6 +123,7 @@ const NewReceta = () => {
 
 
     useEffect(() => {
+        if (coleccion) return;
         const formData = new FormData();
         formData.append('mail', localStorage.getItem('correo'));
         formData.append('token', localStorage.getItem('barer'));
@@ -148,6 +167,7 @@ const NewReceta = () => {
             .catch((err) => {
                 console.error(err);
             });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `coleccion` no cambia mientras la vista está montada
     }, [updateRender]);
 
     const filteredRows = useMemo(() => {
@@ -206,39 +226,61 @@ const NewReceta = () => {
                             >
                                 Inicio
                             </Link>
-                            <Typography color="text.primary">Recetas</Typography>
+                            {coleccion && (
+                                <Link
+                                    component="button"
+                                    underline="hover"
+                                    color="inherit"
+                                    onClick={coleccion.onVolver}
+                                    sx={{ cursor: 'pointer' }}
+                                >
+                                    Colecciones
+                                </Link>
+                            )}
+                            <Typography color="text.primary">{coleccion ? coleccion.nombre : 'Recetas'}</Typography>
                         </Breadcrumbs>
+                        {coleccion && (
+                            <Button
+                                startIcon={<ArrowBackIcon />}
+                                onClick={coleccion.onVolver}
+                                sx={{ textTransform: 'none', color: '#1d3b2f', ml: -1, mb: 0.5 }}
+                            >
+                                Volver a colecciones
+                            </Button>
+                        )}
                         <Stack
                             direction={{ xs: 'column', sm: 'row' }}
                             justifyContent="space-between"
                             alignItems={{ xs: 'stretch', sm: 'center' }}
                             spacing={2}
                         >
-                            <Box>
-                                <Typography variant="h4" sx={{ fontWeight: 700, color: '#1d3b2f' }}>
-                                    Mis recetas
+                            <Box sx={{ minWidth: 0 }}>
+                                <Typography variant="h4" sx={{ fontWeight: 700, color: '#1d3b2f', overflowWrap: 'anywhere' }}>
+                                    {coleccion ? coleccion.nombre : 'Mis recetas'}
                                 </Typography>
                                 <Typography color="text.secondary">
-                                    Explora y administra las recetas que has guardado.
+                                    {coleccion
+                                        ? 'Recetas de esta colección. Quitarlas de aquí no las borra de tus recetas guardadas.'
+                                        : 'Explora y administra las recetas que has guardado.'}
                                 </Typography>
                             </Box>
                             <Stack direction="row" spacing={1} flexWrap="wrap">
                                 <Button
                                     variant="contained"
-                                    onClick={handOpenNewRecipe}
-                                    startIcon={<CreateIcon />}
+                                    onClick={coleccion ? coleccion.onAgregar : handOpenNewRecipe}
+                                    startIcon={coleccion ? <AddIcon /> : <CreateIcon />}
                                     sx={{ bgcolor: '#2bb675', '&:hover': { bgcolor: '#229a62' }, textTransform: 'none' }}
                                 >
-                                    Nueva receta
+                                    {coleccion ? 'Agregar recetas' : 'Nueva receta'}
                                 </Button>
                                 <Button
                                     variant="outlined"
-                                    onClick={() => setUpdateRender((previous) => !previous)}
+                                    onClick={() => (coleccion ? coleccion.onActualizar() : setUpdateRender((previous) => !previous))}
                                     startIcon={<CachedIcon />}
-                                    disabled={reloadData}
+                                    disabled={coleccion ? coleccion.cargando : reloadData}
                                     sx={{ borderColor: '#2bb675', color: '#1d3b2f', textTransform: 'none' }}
                                 >
-                                    {reloadData ? 'Cargando...' : 'Actualizar'}
+                                    {(coleccion ? coleccion.cargando : reloadData) ? 'Cargando...' : 'Actualizar'}
                                 </Button>
                             </Stack>
                         </Stack>
@@ -311,7 +353,8 @@ const NewReceta = () => {
                                     onPaginationModelChange={setPaginationModel}
                                     pageSizeOptions={[10, 20, 30, 50, 100]}
                                     disableRowSelectionOnClick
-                                    localeText={textosTabla('No hay recetas para mostrar')}
+                                    loading={coleccion?.cargando}
+                                    localeText={textosTabla(textoVacio)}
                                 />
                             </Box>
                         ) : (
@@ -323,29 +366,54 @@ const NewReceta = () => {
                                         gap: 2,
                                         alignContent: 'start',
                                     }}>
-                                        {paginatedRows.map((receta) => (
-                                            <Card key={receta.id} variant="outlined" sx={{ display: 'flex', flexDirection: 'column', borderRadius: 2 }}>
+                                        {paginatedRows.map((receta) => {
+                                            const ingredientes = listaDeTextos(receta._ingredientes);
+                                            const pasos = listaDeTextos(receta.Instrucciones);
+                                            return (
+                                            <Card key={receta.id} variant="outlined" sx={{ display: 'flex', flexDirection: 'column', borderRadius: 2, transition: 'box-shadow .2s', '&:hover': { boxShadow: 3 } }}>
                                                 <CardContent sx={{ flex: 1 }}>
-                                                    <Typography variant="h6" sx={{ fontWeight: 700, color: '#1d3b2f', overflowWrap: 'anywhere' }}>
+                                                    <Typography variant="h6" sx={{ fontWeight: 700, color: '#1d3b2f', overflowWrap: 'anywhere', lineHeight: 1.3 }}>
                                                         {receta._nombre}
                                                     </Typography>
-                                                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                                                        Guardada: {formatearFecha(receta._fecha_registro)}
-                                                    </Typography>
+                                                    <Stack direction="row" spacing={1} sx={{ mt: 1.25, mb: 1.5 }}>
+                                                        <Chip size="small" icon={<ShoppingBasketIcon />} label={plural(ingredientes.length, 'ingrediente', 'ingredientes')} color="success" variant="outlined" />
+                                                        <Chip size="small" icon={<FormatListNumberedIcon />} label={plural(pasos.length, 'paso', 'pasos')} variant="outlined" />
+                                                    </Stack>
+                                                    {ingredientes.length > 0 && (
+                                                        <Box component="ul" sx={{ m: 0, pl: 2.25, color: 'text.secondary' }}>
+                                                            {ingredientes.slice(0, 3).map((item, i) => (
+                                                                <Typography component="li" variant="body2" key={`${item}-${i}`} noWrap title={item}>
+                                                                    {item}
+                                                                </Typography>
+                                                            ))}
+                                                            {ingredientes.length > 3 && (
+                                                                <Typography component="li" variant="body2" sx={{ listStyle: 'none', ml: -2.25, mt: 0.5, fontStyle: 'italic' }}>
+                                                                    y {plural(ingredientes.length - 3, 'ingrediente más', 'ingredientes más')}
+                                                                </Typography>
+                                                            )}
+                                                        </Box>
+                                                    )}
                                                 </CardContent>
-                                                <CardActions sx={{ px: 2, pb: 1.5, pt: 0, justifyContent: 'flex-end' }}>
+                                                <Divider />
+                                                <CardActions sx={{ px: 2, py: 1, justifyContent: 'space-between' }}>
+                                                    <Typography variant="caption" color="text.secondary">
+                                                        Guardada el {formatearDia(receta._fecha_registro)}
+                                                    </Typography>
                                                     <AccionesFila
                                                         que="receta"
                                                         onVer={() => handleOpenModal(receta)}
-                                                        onBorrar={() => handleOpenDeleteModal(receta.id)}
+                                                        onBorrar={() => accionQuitar(receta)}
+                                                        textoBorrar={textoQuitar}
+                                                        soloQuitar={Boolean(coleccion)}
                                                     />
                                                 </CardActions>
                                             </Card>
-                                        ))}
+                                            );
+                                        })}
                                     </Box>
                                 ) : (
                                     <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-                                        No hay recetas para mostrar
+                                        {coleccion?.cargando ? 'Cargando recetas...' : textoVacio}
                                     </Typography>
                                 )}
                                 {pageCount > 1 && (
